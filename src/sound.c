@@ -211,6 +211,8 @@ static ALLEGRO_VOICE *sound_create_voice(void)
 
 void sound_init(void)
 {
+    if (!al_is_audio_installed())
+        return;     /* running without sound, already reported */
     if ((voice = sound_create_voice())) {
         if ((mixer = al_create_mixer(FREQ_SO, ALLEGRO_AUDIO_DEPTH_FLOAT32, ALLEGRO_CHANNEL_CONF_1))) {
             if (al_attach_mixer_to_voice(mixer, voice)) {

@@ -528,7 +528,7 @@ void music5000_poll(int cycles)
 
 bool music5000_ok(void)
 {
-    if (sound_music5000) {
+    if (sound_music5000 && music5000_stream) {
         unsigned frags = al_get_available_audio_stream_fragments(music5000_stream);
         if (frags < 2)
             return false;
