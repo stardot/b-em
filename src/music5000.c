@@ -122,7 +122,7 @@ void music5000_savestate(FILE *f) {
 
 void music5000_init(int speed)
 {
-    if (sound_music5000) {
+    if (sound_music5000 && al_is_audio_installed()) {
         unsigned new_freq = FREQ_M5;
         if (speed < num_emu_speeds)
             new_freq *= emu_speeds[speed].multiplier;
@@ -502,7 +502,7 @@ static void music5000_get_sample(const m5000_fcoeff *fcp)
 
 void music5000_poll(int cycles)
 {
-    if (sound_music5000) {
+    if (sound_music5000 && music5000_stream) {
         music5000_time -= cycles;
         if (music5000_time < 0) {
             if (!music5000_buf) {
@@ -528,7 +528,7 @@ void music5000_poll(int cycles)
 
 bool music5000_ok(void)
 {
-    if (sound_music5000) {
+    if (sound_music5000 && music5000_stream) {
         unsigned frags = al_get_available_audio_stream_fragments(music5000_stream);
         if (frags < 2)
             return false;
