@@ -26,6 +26,8 @@ static ALLEGRO_SAMPLE *tsamples[2];
 void tapenoise_init(ALLEGRO_EVENT_QUEUE *queue)
 {
     log_debug("tapenoise: tapenoise_init");
+    if (!al_is_audio_installed())
+        return;
     if ((voice = al_create_voice(FREQ_DD, ALLEGRO_AUDIO_DEPTH_INT16, ALLEGRO_CHANNEL_CONF_1))) {
         if ((mixer = al_create_mixer(FREQ_DD, ALLEGRO_AUDIO_DEPTH_INT16, ALLEGRO_CHANNEL_CONF_1))) {
             if (al_attach_mixer_to_voice(mixer, voice)) {
@@ -72,6 +74,8 @@ static void send_buffer(void)
     int c;
 
     tpnoisep = 0;
+    if (!stream)
+        return;
     if ((tapebuffer = al_get_audio_stream_fragment(stream))) {
 
         for (c = 0; c < BUFLEN_DD; c++) {

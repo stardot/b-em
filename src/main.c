@@ -450,17 +450,25 @@ void main_init(int argc, char *argv[])
     }
     al_register_event_source(queue, al_get_display_event_source(display));
 
-    if (!al_install_audio()) {
-        log_fatal("main: unable to initialise audio");
-        exit(1);
+    /* The audio device can be briefly unavailable, e.g. in a remote
+     * desktop session, so try for a few seconds before giving up. */
+    bool audio_ok = al_install_audio();
+    for (int tries = 1; !audio_ok && tries < 20; tries++) {
+        log_warn("main: unable to initialise audio, retrying");
+        al_rest(0.5);
+        audio_ok = al_install_audio();
     }
-    if (!al_reserve_samples(3)) {
-        log_fatal("main: unable to reserve audio samples");
-        exit(1);
-    }
-    if (!al_init_acodec_addon()) {
-        log_fatal("main: unable to initialise audio codecs");
-        exit(1);
+    if (!audio_ok)
+        log_warn("main: unable to initialise audio, running without sound");
+    else {
+        if (!al_reserve_samples(3)) {
+            log_fatal("main: unable to reserve audio samples");
+            exit(1);
+        }
+        if (!al_init_acodec_addon()) {
+            log_fatal("main: unable to initialise audio codecs");
+            exit(1);
+        }
     }
 
     sound_init();

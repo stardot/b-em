@@ -42,6 +42,8 @@ void ddnoise_init(void)
     ALLEGRO_PATH *subdir;
     static ALLEGRO_SAMPLE *smp;
 
+    if (!al_is_audio_installed())
+        return;
     if (ddnoise_type) dir = "ddnoise/35";
     else              dir = "ddnoise/525";
     subdir = al_create_path_for_directory(dir);
