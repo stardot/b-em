@@ -41,6 +41,7 @@
 #if defined(HAVE_JACK_JACK_H) || defined(HAVE_ALSA_ASOUNDLIB_H)
 #define HAVE_LINUX_MIDI
 #include "midi-linux.h"
+#include "music2000.h"
 #endif
 
 #define ROM_LABEL_LEN 50
@@ -476,6 +477,10 @@ static ALLEGRO_MENU *create_sound_menu(void)
 
 #ifdef HAVE_LINUX_MIDI
 
+static char const *midi_interrupt_names[] = {
+    "Not connected", "IRQ", "NMI", NULL
+};
+
 static ALLEGRO_MENU *create_midi_menu(void)
 {
     ALLEGRO_MENU *menu = al_create_menu();
@@ -488,33 +493,30 @@ static ALLEGRO_MENU *create_midi_menu(void)
     add_checkbox_item(sub, "ALSA Raw MIDI",  IDM_MIDI_M4000_ARAW, midi_music4000.alsa_raw_enabled);
 #endif
     al_append_menu_item(menu, "M4000 Keyboard", 0, 0, NULL, sub);
-    sub = al_create_menu();
+    for (int i = 0; i < MIDI_NUM_OUTPUTS; i++) {
+        midi_dev_t *midi = &midi_music2000_out[i];
+        char title[32];
+
+        sub = al_create_menu();
+        add_checkbox_item(sub, "Enabled", menu_id_num(IDM_MIDI_M2000_ENABLE, i), music2000_enabled(i));
+        ALLEGRO_MENU *interrupt_sub = al_create_menu();
+        int current_interrupt = music2000_get_interrupt(i);
+        for (int route = MUSIC2000_INTERRUPT_NONE; route <= MUSIC2000_INTERRUPT_NMI; route++)
+            add_checkbox_item(interrupt_sub, midi_interrupt_names[route],
+                              menu_id_num(IDM_MIDI_M2000_INTERRUPT_NONE + route, i),
+                              route == current_interrupt);
+        al_append_menu_item(sub, "6850 Interrupt line", 0, 0, NULL, interrupt_sub);
 #ifdef HAVE_JACK_JACK_H
-    add_checkbox_item(sub, "JACK MIDI", IDM_MIDI_M2000_OUT1_JACK, midi_music2000_out1.jack_enabled);
+        add_checkbox_item(sub, "JACK MIDI", menu_id_num(IDM_MIDI_M2000_JACK, i), midi->jack_enabled);
 #endif
 #ifdef HAVE_ALSA_ASOUNDLIB_H
-    add_checkbox_item(sub, "ALSA Sequencer", IDM_MIDI_M2000_OUT1_ASEQ, midi_music2000_out1.alsa_seq_enabled);
-    add_checkbox_item(sub, "ALSA Raw MIDI",  IDM_MIDI_M2000_OUT1_ARAW, midi_music2000_out1.alsa_raw_enabled);
+        add_checkbox_item(sub, "ALSA Sequencer", menu_id_num(IDM_MIDI_M2000_ASEQ, i), midi->alsa_seq_enabled);
+        add_checkbox_item(sub, "ALSA Raw MIDI",  menu_id_num(IDM_MIDI_M2000_ARAW, i), midi->alsa_raw_enabled);
 #endif
-    al_append_menu_item(menu, "M2000 I/F O/P 1", 0, 0, NULL, sub);
-    sub = al_create_menu();
-#ifdef HAVE_JACK_JACK_H
-    add_checkbox_item(sub, "JACK MIDI", IDM_MIDI_M2000_OUT2_JACK, midi_music2000_out2.jack_enabled);
-#endif
-#ifdef HAVE_ALSA_ASOUNDLIB_H
-    add_checkbox_item(sub, "ALSA Sequencer", IDM_MIDI_M2000_OUT2_ASEQ, midi_music2000_out2.alsa_seq_enabled);
-    add_checkbox_item(sub, "ALSA Raw MIDI",  IDM_MIDI_M2000_OUT2_ARAW, midi_music2000_out2.alsa_raw_enabled);
-#endif
-    al_append_menu_item(menu, "M2000 I/F O/P 2", 0, 0, NULL, sub);
-    sub = al_create_menu();
-#ifdef HAVE_JACK_JACK_H
-    add_checkbox_item(sub, "JACK MIDI", IDM_MIDI_M2000_OUT3_JACK, midi_music2000_out3.jack_enabled);
-#endif
-#ifdef HAVE_ALSA_ASOUNDLIB_H
-    add_checkbox_item(sub, "ALSA Sequencer", IDM_MIDI_M2000_OUT3_ASEQ, midi_music2000_out3.alsa_seq_enabled);
-    add_checkbox_item(sub, "ALSA Raw MIDI",  IDM_MIDI_M2000_OUT3_ARAW, midi_music2000_out3.alsa_raw_enabled);
-#endif
-    al_append_menu_item(menu, "M2000 I/F O/P 3", 0, 0, NULL, sub);
+        snprintf(title, sizeof title, "MiDI INTERFACE %d (&%04X)", i + 1, music2000_get_base(i));
+        al_append_menu_item(menu, title, 0, 0, NULL, sub);
+    }
+    al_append_menu_item(menu, "Mute all channels", IDM_MIDI_MUTE_ALL, 0, NULL, NULL);
     return menu;
 }
 
@@ -1455,18 +1457,37 @@ void gui_allegro_event(ALLEGRO_EVENT *event)
         case IDM_DISC_VOL:
             ddnoise_vol = radio_event_simple(event, ddnoise_vol);
             break;
+        case IDM_MIDI_M2000_ENABLE:
+            music2000_set_enabled(menu_get_num(event), !music2000_enabled(menu_get_num(event)));
+            break;
+#ifdef HAVE_LINUX_MIDI
+        case IDM_MIDI_MUTE_ALL:
+            midi_mute_all();
+            break;
+        case IDM_MIDI_M2000_INTERRUPT_NONE:
+        case IDM_MIDI_M2000_INTERRUPT_IRQ:
+        case IDM_MIDI_M2000_INTERRUPT_NMI: {
+            int output = menu_get_num(event);
+            music2000_interrupt_t route = menu_get_id(event) - IDM_MIDI_M2000_INTERRUPT_NONE;
+            music2000_interrupt_t old_route = music2000_get_interrupt(output);
+            ALLEGRO_MENU *menu = (ALLEGRO_MENU *)event->user.data3;
+
+            if (route == old_route)
+                al_set_menu_item_flags(menu, menu_id_num(menu_get_id(event), output),
+                                       ALLEGRO_MENU_ITEM_CHECKBOX|ALLEGRO_MENU_ITEM_CHECKED);
+            else
+                al_set_menu_item_flags(menu, menu_id_num(IDM_MIDI_M2000_INTERRUPT_NONE + old_route, output),
+                                       ALLEGRO_MENU_ITEM_CHECKBOX);
+            music2000_set_interrupt(output, route);
+            break;
+        }
+#endif
 #ifdef HAVE_JACK_JACK_H
         case IDM_MIDI_M4000_JACK:
             midi_music4000.jack_enabled = !midi_music4000.jack_enabled;
             break;
-        case IDM_MIDI_M2000_OUT1_JACK:
-            midi_music2000_out1.jack_enabled = !midi_music2000_out1.jack_enabled;
-            break;
-        case IDM_MIDI_M2000_OUT2_JACK:
-            midi_music2000_out2.jack_enabled = !midi_music2000_out2.jack_enabled;
-            break;
-        case IDM_MIDI_M2000_OUT3_JACK:
-            midi_music2000_out3.jack_enabled = !midi_music2000_out3.jack_enabled;
+        case IDM_MIDI_M2000_JACK:
+            midi_music2000_out[menu_get_num(event)].jack_enabled = !midi_music2000_out[menu_get_num(event)].jack_enabled;
             break;
 #endif
 #ifdef HAVE_ALSA_ASOUNDLIB_H
@@ -1476,23 +1497,11 @@ void gui_allegro_event(ALLEGRO_EVENT *event)
         case IDM_MIDI_M4000_ARAW:
             midi_music4000.alsa_raw_enabled = !midi_music4000.alsa_raw_enabled;
             break;
-        case IDM_MIDI_M2000_OUT1_ASEQ:
-            midi_music2000_out1.alsa_seq_enabled = !midi_music2000_out1.alsa_seq_enabled;
+        case IDM_MIDI_M2000_ASEQ:
+            midi_music2000_out[menu_get_num(event)].alsa_seq_enabled = !midi_music2000_out[menu_get_num(event)].alsa_seq_enabled;
             break;
-        case IDM_MIDI_M2000_OUT1_ARAW:
-            midi_music2000_out1.alsa_raw_enabled = !midi_music2000_out1.alsa_raw_enabled;
-            break;
-        case IDM_MIDI_M2000_OUT2_ASEQ:
-            midi_music2000_out2.alsa_seq_enabled = !midi_music2000_out2.alsa_seq_enabled;
-            break;
-        case IDM_MIDI_M2000_OUT2_ARAW:
-            midi_music2000_out2.alsa_raw_enabled = !midi_music2000_out2.alsa_raw_enabled;
-            break;
-        case IDM_MIDI_M2000_OUT3_ASEQ:
-            midi_music2000_out3.alsa_seq_enabled = !midi_music2000_out3.alsa_seq_enabled;
-            break;
-        case IDM_MIDI_M2000_OUT3_ARAW:
-            midi_music2000_out3.alsa_raw_enabled = !midi_music2000_out3.alsa_raw_enabled;
+        case IDM_MIDI_M2000_ARAW:
+            midi_music2000_out[menu_get_num(event)].alsa_raw_enabled = !midi_music2000_out[menu_get_num(event)].alsa_raw_enabled;
             break;
 #endif
         case IDM_SPEED:

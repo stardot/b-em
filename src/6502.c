@@ -405,23 +405,6 @@ static uint32_t do_readmem(uint32_t addr)
         }
 
         switch (addr & ~3) {
-            case 0xFC08:
-            case 0xFC0C:
-                if (sound_music5000)
-                    return music2000_read(addr);
-                break;
-        case 0xFC20:
-        case 0xFC24:
-        case 0xFC28:
-        case 0xFC2C:
-        case 0xFC30:
-        case 0xFC34:
-        case 0xFC38:
-        case 0xFC3C:
-                if (sound_beebsid)
-                        return sid_read((uint16_t)addr);
-                break;
-
         case 0xFC40:
         case 0xFC44:
         case 0xFC48:
@@ -552,6 +535,22 @@ static uint32_t do_readmem(uint32_t addr)
         case 0xFEF8:
         case 0xFEFC:
                 return tube_host_read((uint16_t)addr);
+
+        case 0xFC20:
+        case 0xFC24:
+        case 0xFC28:
+        case 0xFC2C:
+        case 0xFC30:
+        case 0xFC34:
+        case 0xFC38:
+        case 0xFC3C:
+                if (sound_beebsid)
+                        return sid_read((uint16_t)addr);
+                // fall through
+        default:
+                if ((addr >> 8) == 0xFC)
+                        return music2000_read(addr); // &FF if no MIDI interface here
+                break;
         }
         if (addr >= 0xFC00 && addr < 0xFE00)
                 return 0xFF;
@@ -833,23 +832,6 @@ static void do_writemem(uint32_t addr, uint32_t val)
         }
 
         switch (addr & ~3) {
-            case 0xFC08:
-            case 0xFC0C:
-                if (sound_music5000)
-                    music2000_write(addr, (uint8_t)val);
-                break;
-        case 0xFC20:
-        case 0xFC24:
-        case 0xFC28:
-        case 0xFC2C:
-        case 0xFC30:
-        case 0xFC34:
-        case 0xFC38:
-        case 0xFC3C:
-                if (sound_beebsid)
-                        sid_write((uint16_t)addr, (uint8_t)val);
-                break;
-
         case 0xFC40:
         case 0xFC44:
         case 0xFC48:
@@ -998,6 +980,24 @@ static void do_writemem(uint32_t addr, uint32_t val)
         case 0xFEFC:
                 tube_host_write((uint16_t)addr, (uint8_t)val);
                 break;
+
+        case 0xFC20:
+        case 0xFC24:
+        case 0xFC28:
+        case 0xFC2C:
+        case 0xFC30:
+        case 0xFC34:
+        case 0xFC38:
+        case 0xFC3C:
+                if (sound_beebsid) {
+                        sid_write((uint16_t)addr, (uint8_t)val);
+                        break;
+                }
+                // fall through
+        default:
+                if ((addr >> 8) == 0xFC)
+                        music2000_write(addr, (uint8_t)val);
+                break;
         }
 }
 
@@ -1022,6 +1022,7 @@ int nmi, oldnmi, interrupt, takeint;
  * 0x100: Music 2000 ACIA 1
  * 0x200: Music 2000 ACIA 2
  * 0x400: Music 2000 ACIA 3
+ * 0x800: Music 2000 ACIA 4
  */
 
 void m6502_reset(void)
@@ -1079,8 +1080,7 @@ static inline uint16_t getsw(void)
 static void otherstuff_poll(void) {
     otherstuffcount += 128;
     acia_poll(&sysacia);
-    if (sound_music5000)
-        music2000_poll();
+    music2000_poll();
     if (!tapelcount) {
         tape_poll();
         tapelcount = tapellatch;

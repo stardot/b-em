@@ -1,0 +1,66 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Clean",
+            "detail": "make distclean: remove all build output and configure results",
+            "type": "process",
+            "command": "bash",
+            "args": [
+                "-c",
+                "if [ -f Makefile ]; then make distclean; else echo 'Nothing to clean'; fi"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Release Build",
+            "detail": "Optimised build (-O3); reconfigures first if the tree is set up for debug",
+            "type": "process",
+            "command": "bash",
+            "args": [
+                "-c",
+                "set -e; if [ ! -f src/Makefile ] || grep -q '^CFLAGS =.*-D_DEBUG' src/Makefile; then if [ -f Makefile ]; then make distclean; fi; ./autogen.sh; ./configure; fi; make -j$(nproc)"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": "build",
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "Debug Build",
+            "detail": "Unoptimised build (-O0 -ggdb -D_DEBUG); reconfigures first if the tree is set up for release",
+            "type": "process",
+            "command": "bash",
+            "args": [
+                "-c",
+                "set -e; if [ ! -f src/Makefile ] || ! grep -q '^CFLAGS =.*-D_DEBUG' src/Makefile; then if [ -f Makefile ]; then make distclean; fi; ./autogen.sh; ./configure --enable-debug; fi; make -j$(nproc)"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "Open Config File",
+            "detail": "Open the b-em config that b-em actually uses (~/.config/b-em/b-em.cfg); close b-em before editing or it will overwrite your changes on exit",
+            "type": "process",
+            "command": "code",
+            "args": [
+                "--reuse-window",
+                "${env:HOME}/.config/b-em/b-em.cfg"
+            ],
+            "presentation": {
+                "reveal": "never"
+            },
+            "problemMatcher": []
+        }
+    ]
+}
